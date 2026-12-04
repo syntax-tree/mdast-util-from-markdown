@@ -162,7 +162,7 @@ function compiler(options) {
       codeFencedFenceMeta: onexitcodefencedfencemeta,
       codeFlowValue: onexitdata,
       codeIndented: closer(onexitcodeindented),
-      codeText: closer(onexitcodetext),
+      codeText: closer(onexitliteral),
       codeTextData: onexitdata,
       data: onexitdata,
       definition: closer(),
@@ -172,15 +172,15 @@ function compiler(options) {
       emphasis: closer(),
       hardBreakEscape: closer(onexithardbreak),
       hardBreakTrailing: closer(onexithardbreak),
-      htmlFlow: closer(onexithtmlflow),
+      htmlFlow: closer(onexitliteral),
       htmlFlowData: onexitdata,
-      htmlText: closer(onexithtmltext),
+      htmlText: closer(onexitliteral),
       htmlTextData: onexitdata,
-      image: closer(onexitimage),
+      image: closer(onexitlinkorimage),
       label: onexitlabel,
       labelText: onexitlabeltext,
       lineEnding: onexitlineending,
-      link: closer(onexitlink),
+      link: closer(onexitlinkorimage),
       listItem: closer(),
       listOrdered: closer(),
       listUnordered: closer(),
@@ -256,30 +256,32 @@ function compiler(options) {
     index = -1
 
     while (++index < events.length) {
-      const handler = config[events[index][0]]
+      const event = events[index]
+      const handler = config[event[0]]
+      const listeners =
+        event[0] === 'enter' ? config.beforeEnter : config.afterExit
+      const handle = own.call(handler, event[1].type)
+        ? handler[event[1].type]
+        : undefined
 
-      if (events[index][0] === 'enter' && config.beforeEnter.length > 0) {
-        callListeners(
-          config.beforeEnter,
-          {...context, sliceSerialize: events[index][2].sliceSerialize},
-          events[index][1]
-        )
+      if (!handle && listeners.length === 0) continue
+
+      // Note: spread first, V8 has optimizations for object shape cloning.
+      const eventContext = {
+        ...context,
+        sliceSerialize: event[2].sliceSerialize
       }
 
-      if (own.call(handler, events[index][1].type)) {
-        // Note: spread first, V8 has optimizations for object shape cloning.
-        handler[events[index][1].type].call(
-          {...context, sliceSerialize: events[index][2].sliceSerialize},
-          events[index][1]
-        )
+      if (event[0] === 'enter') {
+        callListeners(listeners, eventContext, event[1])
       }
 
-      if (events[index][0] === 'exit' && config.afterExit.length > 0) {
-        callListeners(
-          config.afterExit,
-          {...context, sliceSerialize: events[index][2].sliceSerialize},
-          events[index][1]
-        )
+      if (handle) {
+        handle.call(eventContext, event[1])
+      }
+
+      if (event[0] === 'exit') {
+        callListeners(listeners, eventContext, event[1])
       }
     }
 
@@ -812,7 +814,6 @@ function compiler(options) {
    * @this {CompileContext}
    * @type {Handle}
    */
-
   function onenterdata(token) {
     const node = this.stack[this.stack.length - 1]
     assert(node, 'expected node on stack')
@@ -840,7 +841,6 @@ function compiler(options) {
    * @this {CompileContext}
    * @type {Handle}
    */
-
   function onexitdata(token) {
     const tail = this.stack.pop()
     assert(tail, 'expected a `node` to be on the stack')
@@ -854,7 +854,6 @@ function compiler(options) {
    * @this {CompileContext}
    * @type {Handle}
    */
-
   function onexitlineending(token) {
     const context = this.stack[this.stack.length - 1]
     assert(context, 'expected `node`')
@@ -882,7 +881,6 @@ function compiler(options) {
    * @this {CompileContext}
    * @type {Handle}
    */
-
   function onexithardbreak() {
     this.data.atHardBreak = true
   }
@@ -891,12 +889,14 @@ function compiler(options) {
    * @this {CompileContext}
    * @type {Handle}
    */
-
-  function onexithtmlflow() {
+  function onexitliteral() {
     const data = this.resume()
     const node = this.stack[this.stack.length - 1]
     assert(node, 'expected node on stack')
-    assert(node.type === 'html', 'expected html on stack')
+    assert(
+      node.type === 'html' || node.type === 'inlineCode',
+      'expected html or inline code on stack'
+    )
 
     node.value = data
   }
@@ -905,41 +905,15 @@ function compiler(options) {
    * @this {CompileContext}
    * @type {Handle}
    */
-
-  function onexithtmltext() {
-    const data = this.resume()
+  function onexitlinkorimage() {
     const node = this.stack[this.stack.length - 1]
     assert(node, 'expected node on stack')
-    assert(node.type === 'html', 'expected html on stack')
+    assert(
+      node.type === 'image' || node.type === 'link',
+      'expected image or link on stack'
+    )
 
-    node.value = data
-  }
-
-  /**
-   * @this {CompileContext}
-   * @type {Handle}
-   */
-
-  function onexitcodetext() {
-    const data = this.resume()
-    const node = this.stack[this.stack.length - 1]
-    assert(node, 'expected node on stack')
-    assert(node.type === 'inlineCode', 'expected inline code on stack')
-
-    node.value = data
-  }
-
-  /**
-   * @this {CompileContext}
-   * @type {Handle}
-   */
-
-  function onexitlink() {
-    const node = this.stack[this.stack.length - 1]
-    assert(node, 'expected node on stack')
-    assert(node.type === 'link', 'expected link on stack')
-
-    // Note: there are also `identifier` and `label` fields on this link node!
+    // Note: there are also `identifier` and `label` fields on this node!
     // These are used / cleaned here.
 
     // To do: clean.
@@ -967,41 +941,6 @@ function compiler(options) {
    * @this {CompileContext}
    * @type {Handle}
    */
-
-  function onexitimage() {
-    const node = this.stack[this.stack.length - 1]
-    assert(node, 'expected node on stack')
-    assert(node.type === 'image', 'expected image on stack')
-
-    // Note: there are also `identifier` and `label` fields on this link node!
-    // These are used / cleaned here.
-
-    // To do: clean.
-    if (this.data.inReference) {
-      /** @type {ReferenceType} */
-      const referenceType = this.data.referenceType || 'shortcut'
-
-      node.type += 'Reference'
-      // @ts-expect-error: mutate.
-      node.referenceType = referenceType
-      // @ts-expect-error: mutate.
-      delete node.url
-      delete node.title
-    } else {
-      // @ts-expect-error: mutate.
-      delete node.identifier
-      // @ts-expect-error: mutate.
-      delete node.label
-    }
-
-    this.data.referenceType = undefined
-  }
-
-  /**
-   * @this {CompileContext}
-   * @type {Handle}
-   */
-
   function onexitlabeltext(token) {
     const string = this.sliceSerialize(token)
     const ancestor = this.stack[this.stack.length - 2]
@@ -1022,7 +961,6 @@ function compiler(options) {
    * @this {CompileContext}
    * @type {Handle}
    */
-
   function onexitlabel() {
     const fragment = this.stack[this.stack.length - 1]
     assert(fragment, 'expected node on stack')
@@ -1052,7 +990,6 @@ function compiler(options) {
    * @this {CompileContext}
    * @type {Handle}
    */
-
   function onexitresourcedestinationstring() {
     const data = this.resume()
     const node = this.stack[this.stack.length - 1]
@@ -1068,7 +1005,6 @@ function compiler(options) {
    * @this {CompileContext}
    * @type {Handle}
    */
-
   function onexitresourcetitlestring() {
     const data = this.resume()
     const node = this.stack[this.stack.length - 1]
@@ -1084,7 +1020,6 @@ function compiler(options) {
    * @this {CompileContext}
    * @type {Handle}
    */
-
   function onexitresource() {
     this.data.inReference = undefined
   }
@@ -1093,7 +1028,6 @@ function compiler(options) {
    * @this {CompileContext}
    * @type {Handle}
    */
-
   function onenterreference() {
     this.data.referenceType = 'collapsed'
   }
@@ -1102,7 +1036,6 @@ function compiler(options) {
    * @this {CompileContext}
    * @type {Handle}
    */
-
   function onexitreferencestring(token) {
     const label = this.resume()
     const node = this.stack[this.stack.length - 1]
@@ -1126,7 +1059,6 @@ function compiler(options) {
    * @this {CompileContext}
    * @type {Handle}
    */
-
   function onexitcharacterreferencemarker(token) {
     assert(
       token.type === 'characterReferenceMarkerNumeric' ||
