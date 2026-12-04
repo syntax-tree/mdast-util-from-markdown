@@ -231,7 +231,7 @@ type).
 * `beforeEnter` ([`Handle`][api-handle], optional)
   — listener called for every token, before opening handles
 * `canContainEols` (`Array<string>`, optional)
-  — token types where line endings are used
+  — node types where line endings are used
 * `enter` ([`Record<string, Handle>`][api-handle], optional)
   — opening handles
 * `exit` ([`Record<string, Handle>`][api-handle], optional)

@@ -168,7 +168,7 @@ export interface Config {
    */
   beforeEnter: Array<Handle>
   /**
-   * Token types where line endings are used.
+   * Node types where line endings are used.
    */
   canContainEols: Array<string>
   /**
@@ -208,7 +208,7 @@ export interface Extension {
    */
   beforeEnter?: Handle | null | undefined
   /**
-   * Token types where line endings are used.
+   * Node types where line endings are used.
    */
   canContainEols?: Array<string> | null | undefined
   /**
