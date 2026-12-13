@@ -458,10 +458,11 @@ function compiler(options) {
             listItem._spread = true
           }
 
-          // Fix position.
+          // At a sibling, exclude its prefix and any enclosing container prefixes.
+          const tail = event[0] === 'enter' ? events[tailIndex][1] : event[1]
           listItem.end = Object.assign(
             {},
-            lineIndex ? events[lineIndex][1].start : event[1].end
+            lineIndex ? events[lineIndex][1].start : tail.end
           )
 
           insertions.push({

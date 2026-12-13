@@ -1161,6 +1161,41 @@ test('fromMarkdown', async function (t) {
     })
   })
 
+  await t.test('should end a list item after an unclosed fence', function () {
+    const list = fromMarkdown('- ~~~\n-').children[0]
+    assert.strictEqual(list.type, 'list')
+    assert.deepEqual(
+      list.children.map(function (item) {
+        return item.position
+      }),
+      [
+        {
+          start: {line: 1, column: 1, offset: 0},
+          end: {line: 2, column: 1, offset: 6}
+        },
+        {
+          start: {line: 2, column: 1, offset: 6},
+          end: {line: 2, column: 2, offset: 7}
+        }
+      ]
+    )
+  })
+
+  await t.test(
+    'should exclude the next block quote prefix from a list item',
+    function () {
+      const quote = fromMarkdown('> - ~~~\n> -').children[0]
+      assert.strictEqual(quote.type, 'blockquote')
+      const list = quote.children[0]
+      assert.strictEqual(list.type, 'list')
+      assert.deepEqual(list.children[0].position?.end, {
+        line: 2,
+        column: 1,
+        offset: 8
+      })
+    }
+  )
+
   await t.test('should parse a wide list', async function () {
     // Spot-check the last item’s start.line so a misaligned merge of the
     // `listItem` events cannot pass on count alone.
